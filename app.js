@@ -782,5 +782,9 @@ async function start(){
  loadRemote();
 }
 start();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ const had=!!navigator.serviceWorker.controller;let reloaded=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||reloaded)return;reloaded=true;const go=()=>{if(S.dirty){save().then(()=>location.reload())}else location.reload()};if(document.hidden)go();else toast('Neue Version verfügbar','Neu laden',go)});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
+}
 }
