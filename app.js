@@ -160,8 +160,23 @@ function subscribe(){
  }).subscribe();
 }
 
+/* ---------- Rückgängig / Wiederholen ---------- */
+const H={st:[],i:-1,t:0,quiet:false};
+function snap(){const ed=$('#ed'),t=$('h1.title');return ed?{h:ed.innerHTML,t:t?t.textContent:'',o:caretOff(ed)}:null}
+function histReset(){H.st=[];H.i=-1;clearTimeout(H.t);const s=snap();if(s){H.st.push(s);H.i=0}histBtns()}
+function histRecord(){clearTimeout(H.t);const s=snap();if(!s)return;const c=H.st[H.i];if(c&&c.h===s.h&&c.t===s.t){c.o=s.o;return}H.st=H.st.slice(0,H.i+1);H.st.push(s);if(H.st.length>200)H.st.shift();H.i=H.st.length-1;histBtns()}
+function histLater(){if(H.quiet)return;clearTimeout(H.t);H.t=setTimeout(histRecord,450);histBtns(true)}
+function histBtns(pending){const tb=$('.tb');if(!tb)return;const u=tb.querySelector('[data-c="undo"]'),r=tb.querySelector('[data-c="redo"]');if(u)u.disabled=!(H.i>0||pending);if(r)r.disabled=pending||H.i>=H.st.length-1}
+function histGo(d){
+ if(H.t){clearTimeout(H.t);H.t=0;histRecord()}
+ const j=H.i+d;if(j<0||j>=H.st.length)return;H.i=j;const s=H.st[j],ed=$('#ed'),t=$('h1.title');if(!ed)return;
+ H.quiet=true;closeMenu();clearFind();ed.innerHTML=s.h;if(t)t.textContent=s.t;S.edit.title=s.t;
+ const l=document.querySelector(`.row[data-k="${S.cur.sp}:${S.cur.id}"] span:last-child`);if(l)l.textContent=s.t||'Ohne Titel';
+ blankCheck();setCaret(ed,s.o);touch();H.quiet=false;histBtns();
+}
+
 /* ---------- Speichern der offenen Seite ---------- */
-function touch(){S.dirty=true;S.lastEdit=Date.now();status('Ungespeichert…','var(--amber)');clearTimeout(S.t);S.t=setTimeout(save,700)}
+function touch(){histLater();S.dirty=true;S.lastEdit=Date.now();status('Ungespeichert…','var(--amber)');clearTimeout(S.t);S.t=setTimeout(save,700)}
 async function save(){
  if(!S.cur||!S.dirty)return;
  if(S.saving){S.again=true;return}
@@ -189,7 +204,7 @@ function applyRemote(d){
  const focused=ed.contains(document.activeElement),off=focused?caretOff(ed):0;
  clearFind();ed.innerHTML=clean(pageHtml(d))||'<div><br></div>';blankCheck();
  if(t!==document.activeElement)t.textContent=d.title||'';
- showBy();if(focused)setCaret(ed,off);
+ showBy();if(focused)setCaret(ed,off);histReset();
 }
 
 /* ================= Seitenleiste ================= */
@@ -277,6 +292,7 @@ function renderHome(){
 /* ================= Seite ================= */
 const editable=()=>S.cur&&!S.locked[S.cur.sp];
 const TB=`<div class="tb" role="toolbar" aria-label="Formatierung">
+<button data-c="undo" title="Rückgängig (⌘Z)" aria-label="Rückgängig" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button data-c="redo" title="Wiederholen (⌘⇧Z)" aria-label="Wiederholen" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><span class="sep"></span>
 <button data-c="h2" class="h" title="Überschrift">H1</button><button data-c="h3" class="h" title="Zwischentitel">H2</button><span class="sep"></span>
 <button data-c="bold" title="Fett (⌘B)"><b>B</b></button><button data-c="underline" title="Unterstreichen (⌘U)"><u>U</u></button><button data-c="strikeThrough" title="Durchstreichen"><s>S</s></button><span class="sep"></span>
 <button data-c="color" title="Farbe"><span class="colA">A<i></i></span></button>
@@ -295,7 +311,7 @@ function renderPage(){
  <div id="ed"${ce} spellcheck="true"></div></div>`;
  $('h1.title').textContent=pg.title||'';
  $('#ed').innerHTML=clean(pageHtml(pg))||(can?'<div><br></div>':'');
- blankCheck();showBy();
+ blankCheck();showBy();histReset();
 }
 function blankCheck(){const ed=$('#ed');if(ed)ed.classList.toggle('blank',!ed.textContent.trim()&&!ed.querySelector('li'))}
 function showBy(){
@@ -335,6 +351,7 @@ document.addEventListener('selectionchange',()=>{
 /* ---------- Formatieren ---------- */
 const cmd=(c,v=null)=>{try{document.execCommand('styleWithCSS',false,c==='foreColor'||c==='hiliteColor')}catch(e){}document.execCommand(c,false,v)};
 function doCmd(c,btn){
+ if(c==='undo'||c==='redo'){histGo(c==='undo'?-1:1);return}
  if(c==='color'){colorMenu(btn);return}
  if(c==='link'){linkForm();return}
  restore();const s=getSelection(),n=s.anchorNode;
@@ -421,15 +438,17 @@ $('#view').addEventListener('input',e=>{
 });
 $('#view').addEventListener('keydown',e=>{
  const t=e.target;
- if(t.matches&&t.matches('h1.title')){if(e.key==='Enter'){e.preventDefault();setCaret($('#ed'),0)}return}
+ if(t.matches&&t.matches('h1.title')){if(e.key==='Enter'){e.preventDefault();setCaret($('#ed'),0)}else if((e.metaKey||e.ctrlKey)&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){e.preventDefault();histGo(e.key.toLowerCase()==='y'||e.shiftKey?1:-1)}return}
  if(t.id!=='ed'||e.isComposing)return;
  const mod=e.metaKey||e.ctrlKey;
+ if(mod&&(e.key.toLowerCase()==='z'||e.key.toLowerCase()==='y')){e.preventDefault();histGo(e.key.toLowerCase()==='y'||e.shiftKey?1:-1);return}
  if(mod&&e.key.toLowerCase()==='k'){e.preventDefault();e.stopPropagation();linkForm();return}
  if(mod&&e.shiftKey&&e.key.toLowerCase()==='s'){e.preventDefault();doCmd('strikeThrough');return}
  if(mod&&e.key.toLowerCase()==='i'){e.preventDefault();return}
  if(e.key==='Enter'){if(autolink())touch();
   setTimeout(()=>{const li=up(getSelection().anchorNode,'li');if(li&&li.hasAttribute('data-done')&&!li.textContent.trim())li.removeAttribute('data-done')},0)}
 });
+$('#view').addEventListener('beforeinput',e=>{if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){if(e.target.id==='ed'||(e.target.matches&&e.target.matches('h1.title'))){e.preventDefault();histGo(e.inputType==='historyUndo'?-1:1)}}});
 $('#view').addEventListener('paste',e=>{
  const t=e.target.closest&&(e.target.closest('#ed')||e.target.closest('h1.title'));if(!t)return;
  e.preventDefault();const txt=(e.clipboardData.getData('text/plain')||'').replace(/\r/g,'');if(!txt)return;
