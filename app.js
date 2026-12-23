@@ -307,7 +307,6 @@ function renderPage(){
  $('#view').innerHTML=`<div class="page${can?'':' ro'}">
  <div class="crumbs"><a href="#start">Übersicht</a> / <span style="color:${SP[sp].c}">●</span> ${SP[sp].name}</div>
  <div class="head"><h1 class="title"${ce} spellcheck="true"></h1><button class="more" id="more" aria-label="Seitenoptionen"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
- <div class="meta"><span id="by"></span></div>
  <div id="ed"${ce} spellcheck="true"></div></div>`;
  $('h1.title').textContent=pg.title||'';
  $('#ed').innerHTML=clean(pageHtml(pg))||(can?'<div><br></div>':'');
@@ -462,6 +461,24 @@ $('#view').addEventListener('click',e=>{
  const li=e.target.closest('#ed ul.check>li');
  if(li&&editable()&&e.clientX-li.getBoundingClientRect().left<30){e.preventDefault();li.toggleAttribute('data-done');touch()}
 });
+/* ---------- Kacheln: lange drücken (Handy) oder Rechtsklick (Computer) ---------- */
+$('#view').addEventListener('contextmenu',e=>{const t=e.target.closest('.tile');if(!t)return;e.preventDefault();tileMenu(t)});
+$('#view').addEventListener('click',e=>{if(S.noClick&&e.target.closest('.tile')){e.preventDefault();e.stopPropagation()}},true);
+function tileMenu(t){
+ const mm=(t.getAttribute('href')||'').match(/^#p-([ms])-([a-z0-9]+)$/);if(!mm)return;const sp=mm[1],id=mm[2],p=S.pages[sp][id];if(!p||S.locked[sp])return;
+ S.noClick=true;setTimeout(()=>{S.noClick=false},700);try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}
+ closeMenu();const other=sp==='m'?'s':'m',items=[['open','Öffnen']];
+ if(!S.locked[other]&&(other==='m'||S.spc.s))items.push(['move',sp==='m'?'In „Geteilt“ verschieben':'Nach „Privat“ verschieben']);
+ items.push(['del','In den Papierkorb']);
+ const m=document.createElement('div');m.className='menu';
+ m.innerHTML=`<h4>${esc(p.title||'Ohne Titel')}</h4>`+items.map(i=>`<button data-a="${i[0]}"${i[0]==='del'?' style="color:var(--red)"':''}>${i[1]}</button>`).join('');
+ m.onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;const a=b.dataset.a;closeMenu();
+  if(a==='open')go(sp,id);
+  if(a==='move'&&await ask(`„${p.title||'Ohne Titel'}“ nach ${SP[other].name} verschieben?${other==='s'?' Dann sehen alle Mitglieder diese Seite.':' Dann siehst nur noch du sie.'}`,'Verschieben')){const d=clone(S.pages[sp][id]);d.upd=Date.now();d.by=S.uid;await put(other,id,d);onData(sp);onData(other);toast('Verschoben nach '+SP[other].name)}
+  if(a==='del')remove(sp,id);
+ };
+ S.menu={el:m,kind:'tile'};place(m,t);
+}
 $('#view').addEventListener('focusin',e=>{if(e.target.id==='ed')setTimeout(keepCaret,350)});
 function keepCaret(){
  if(!matchMedia('(max-width:760px)').matches)return;const bar=$('#tbar'),s=getSelection();if(!bar||!bar.firstChild||!s.rangeCount||!inEd(s.anchorNode))return;
