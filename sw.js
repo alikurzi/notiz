@@ -1,5 +1,5 @@
 /* Notiz – Offline-Speicher für die App selbst (nicht für Notizen) */
-const V = 'notiz-v5';
+const V = 'notiz-v6';
 const SHELL = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';
 
